@@ -1,0 +1,147 @@
+--- a/EMUT300RSPC/emu.c
++++ b/EMUT300RSPC/emu.c
+@@ -16,22 +16,32 @@
+ 
+ static const uint8_t PROGMEM feature_buf[64] = { 0x00 };
+ 
++static inline void send_progmem_control_in(const void *src, uint16_t src_len)
++{
++  uint16_t len = USB_ControlRequest.wLength < src_len
++    ? USB_ControlRequest.wLength
++    : src_len;
++  Endpoint_ClearSETUP();
++  if (len > 0)
++  {
++    Endpoint_Write_Control_PStream_LE(src, len);
++  }
++  Endpoint_ClearOUT();
++}
++
+ void EVENT_USB_Device_ControlRequest(void)
+ {
+-  static uint8_t buffer[MAX_CONTROL_TRANSFER_SIZE];
+-
+   switch (USB_ControlRequest.bRequest)
+   {
+     case REQ_SetIdle:
+       if (USB_ControlRequest.bmRequestType == (REQDIR_HOSTTODEVICE | REQTYPE_CLASS | REQREC_INTERFACE))
+       {
+-        Endpoint_ClearSETUP();
+-        Endpoint_Read_Control_Stream_LE(buffer, USB_ControlRequest.wLength);
+-        Endpoint_ClearIN();
++        if (USB_ControlRequest.wLength > sizeof(buf))
++        {
++          Endpoint_StallTransaction();
++          break;
++        }
++        Endpoint_ClearSETUP();
++        if (USB_ControlRequest.wLength > 0)
++        {
++          Endpoint_Read_Control_Stream_LE(buf, USB_ControlRequest.wLength);
++        }
++        Endpoint_ClearIN();
+       }
++      else
++      {
++        Endpoint_StallTransaction();
++      }
+       break;
+ 
+     case REQ_GetReport:
+       if (USB_ControlRequest.bmRequestType == (REQDIR_DEVICETOHOST | REQTYPE_CLASS | REQREC_INTERFACE))
+       {
+         uint8_t reportType = USB_ControlRequest.wValue >> 8;
+         if (reportType == REPORT_TYPE_FEATURE)
+         {
+-          uint16_t len = USB_ControlRequest.wLength < sizeof(feature_buf)
+-            ? USB_ControlRequest.wLength
+-            : sizeof(feature_buf);
+-          Endpoint_ClearSETUP();
+-          Endpoint_Write_Control_PStream_LE(feature_buf, len);
+-          Endpoint_ClearOUT();
++          send_progmem_control_in(feature_buf, sizeof(feature_buf));
++          break;
+         }
+       }
++      Endpoint_StallTransaction();
+       break;
+ 
+     case REQ_SetReport:
+       if (USB_ControlRequest.bmRequestType == (REQDIR_HOSTTODEVICE | REQTYPE_CLASS | REQREC_INTERFACE))
+       {
+-        if (USB_ControlRequest.wLength > sizeof(buffer))
++        if (USB_ControlRequest.wLength > sizeof(buf))
+         {
+           Endpoint_StallTransaction();
+           break;
+         }
+         Endpoint_ClearSETUP();
+-        Endpoint_Read_Control_Stream_LE(buffer, USB_ControlRequest.wLength);
++        if (USB_ControlRequest.wLength > 0)
++        {
++          Endpoint_Read_Control_Stream_LE(buf, USB_ControlRequest.wLength);
++        }
+         Endpoint_ClearIN();
+       }
++      else
++      {
++        Endpoint_StallTransaction();
++      }
+       break;
+ 
+     default:
+       if ((USB_ControlRequest.bmRequestType & REQTYPE_VENDOR) == REQTYPE_VENDOR)
+       {
+         if (USB_ControlRequest.bmRequestType & REQDIR_DEVICETOHOST)
+         {
+           if (USB_ControlRequest.bRequest == 86)
+           {
+-            uint16_t len = USB_ControlRequest.wLength < sizeof(fw_version_buf)
+-              ? USB_ControlRequest.wLength
+-              : sizeof(fw_version_buf);
+-            Endpoint_ClearSETUP();
+-            Endpoint_Write_Control_PStream_LE(fw_version_buf, len);
+-            Endpoint_ClearOUT();
++            send_progmem_control_in(fw_version_buf, sizeof(fw_version_buf));
+           }
+           else if (USB_ControlRequest.bRequest == 73)
+           {
+-            uint16_t len = USB_ControlRequest.wLength < sizeof(attachment_buf)
+-              ? USB_ControlRequest.wLength
+-              : sizeof(attachment_buf);
+-            Endpoint_ClearSETUP();
+-            Endpoint_Write_Control_PStream_LE(attachment_buf, len);
+-            Endpoint_ClearOUT();
++            send_progmem_control_in(attachment_buf, sizeof(attachment_buf));
+           }
+           else
+           {
+-            uint16_t len = USB_ControlRequest.wLength < sizeof(feature_buf)
+-              ? USB_ControlRequest.wLength
+-              : sizeof(feature_buf);
+-            Endpoint_ClearSETUP();
+-            Endpoint_Write_Control_PStream_LE(feature_buf, len);
+-            Endpoint_ClearOUT();
++            send_progmem_control_in(feature_buf, sizeof(feature_buf));
+           }
+         }
+         else
+         {
+-          if (USB_ControlRequest.wLength <= sizeof(buffer))
++          if (USB_ControlRequest.wLength > sizeof(buf))
+           {
+-            Endpoint_ClearSETUP();
+-            Endpoint_Read_Control_Stream_LE(buffer, USB_ControlRequest.wLength);
+-            Endpoint_ClearIN();
++            Endpoint_StallTransaction();
++            break;
+           }
++          Endpoint_ClearSETUP();
++          if (USB_ControlRequest.wLength > 0)
++          {
++            Endpoint_Read_Control_Stream_LE(buf, USB_ControlRequest.wLength);
++          }
++          Endpoint_ClearIN();
+         }
+       }
+       break;
